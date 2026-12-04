@@ -1,0 +1,36 @@
+# Builds the Windows DLL on GitHub's servers, so no compiler is needed locally.
+name: Build Windows plugin
+on:
+  workflow_dispatch:
+    inputs:
+      obs_version:
+        description: "Your OBS version (Help > About), e.g. 33.0.3"
+        required: true
+        default: "33.0.3"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download OBS Studio
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBS_VERSION: ${{ inputs.obs_version }}
+        run: |
+          gh release download $env:OBS_VERSION --repo obsproject/obs-studio --pattern "*Windows*.zip" --dir obs-zip
+          $zips = @(Get-ChildItem obs-zip\*.zip | Where-Object { $_.Name -notmatch 'PDB|arm64|Source' })
+          if ($zips.Count -ne 1) { Get-ChildItem obs-zip; throw "Expected exactly one x64 zip." }
+          Expand-Archive $zips[0].FullName -DestinationPath obs-app
+      - name: Build and test
+        shell: powershell
+        run: .\scripts\build.ps1 -ObsDir "$PWD\obs-app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anime-head-privacy-filter-obs-${{ inputs.obs_version }}
+          path: |
+            dist/
+            scripts/
+            docs/
