@@ -1,0 +1,91 @@
+// Gaussian blur and censored-area composite.
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform texture2d censored;
+uniform float2 texel_step;
+uniform float4 area; // x0, y0, x1, y1 in UV space
+
+sampler_state linear_clamp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state point_clamp {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv  = v_in.uv;
+	return v_out;
+}
+
+float4 PSGaussian(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(linear_clamp, v_in.uv) * 0.227027;
+	c += image.Sample(linear_clamp, v_in.uv + texel_step * 1.0) * 0.1945946;
+	c += image.Sample(linear_clamp, v_in.uv - texel_step * 1.0) * 0.1945946;
+	c += image.Sample(linear_clamp, v_in.uv + texel_step * 2.0) * 0.1216216;
+	c += image.Sample(linear_clamp, v_in.uv - texel_step * 2.0) * 0.1216216;
+	c += image.Sample(linear_clamp, v_in.uv + texel_step * 3.0) * 0.054054;
+	c += image.Sample(linear_clamp, v_in.uv - texel_step * 3.0) * 0.054054;
+	c += image.Sample(linear_clamp, v_in.uv + texel_step * 4.0) * 0.016216;
+	c += image.Sample(linear_clamp, v_in.uv - texel_step * 4.0) * 0.016216;
+	return c;
+}
+
+bool inside_area(float2 uv)
+{
+	return uv.x >= area.x && uv.y >= area.y && uv.x <= area.z && uv.y <= area.w;
+}
+
+float4 PSCompositePoint(VertData v_in) : TARGET
+{
+	if (inside_area(v_in.uv))
+		return float4(censored.Sample(point_clamp, v_in.uv).rgb, 1.0);
+	return image.Sample(linear_clamp, v_in.uv);
+}
+
+float4 PSCompositeLinear(VertData v_in) : TARGET
+{
+	if (inside_area(v_in.uv))
+		return float4(censored.Sample(linear_clamp, v_in.uv).rgb, 1.0);
+	return image.Sample(linear_clamp, v_in.uv);
+}
+
+technique Gaussian
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSGaussian(v_in);
+	}
+}
+
+technique CompositePoint
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCompositePoint(v_in);
+	}
+}
+
+technique CompositeLinear
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCompositeLinear(v_in);
+	}
+}

@@ -1,0 +1,12 @@
+{
+  "privacy_lock": true,
+  "coverage": 0,
+  "censor_mode": 0,
+  "pixel_size": 64,
+  "blur_strength": 80,
+  "zone_x": 50.0,
+  "zone_y": 40.0,
+  "zone_w": 60.0,
+  "zone_h": 70.0,
+  "preview_seconds": 5
+}
